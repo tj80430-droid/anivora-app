@@ -1,0 +1,354 @@
+name: Build Android APK (Debug & Signed Release)
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Node.js (v22)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: |
+          bun install || npm install --legacy-peer-deps
+          if [ ! -x "./node_modules/.bin/vite" ] || [ ! -x "./node_modules/.bin/cap" ]; then
+            npm install --legacy-peer-deps
+          fi
+          node scripts/patch-android-plugins.mjs
+
+      - name: Build Web Application & Verify Dist Bundle
+        run: |
+          rm -rf dist
+          rm -rf public/assets/aistudio
+          rm -f src/assets/images/all_tv_mosaic_* src/assets/images/lifestyle_lake_villa_* src/assets/images/thumb_*
+          if command -v ffmpeg >/dev/null 2>&1; then
+            if [ -f "public/media/developers-bg.mp4" ] && [ "$(stat -c%s public/media/developers-bg.mp4)" -gt 6000000 ]; then
+              ffmpeg -y -i public/media/developers-bg.mp4 -vf "scale='min(540,iw)':-2,fps=24" -c:v libx264 -crf 28 -preset medium -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 64k public/media/developers-bg-tmp.mp4 -loglevel error && mv public/media/developers-bg-tmp.mp4 public/media/developers-bg.mp4
+            fi
+            if [ -f "public/media/verification-guide.mp3" ] && [ "$(stat -c%s public/media/verification-guide.mp3)" -gt 350000 ]; then
+              ffmpeg -y -i public/media/verification-guide.mp3 -ac 1 -b:a 64k public/media/verification-guide-tmp.mp3 -loglevel error && mv public/media/verification-guide-tmp.mp3 public/media/verification-guide.mp3
+            fi
+            if [ -f "src/assets/images/bigg_boss_hero_banner_1794908674428.jpg" ] && [ "$(stat -c%s src/assets/images/bigg_boss_hero_banner_1794908674428.jpg)" -gt 300000 ]; then
+              ffmpeg -y -i src/assets/images/bigg_boss_hero_banner_1794908674428.jpg -vf "scale='min(1280,iw)':-2" -q:v 5 src/assets/images/bigg_boss_hero_banner_tmp.jpg -loglevel error && mv src/assets/images/bigg_boss_hero_banner_tmp.jpg src/assets/images/bigg_boss_hero_banner_1794908674428.jpg
+            fi
+            if [ -f "src/assets/images/bigg_boss_poster_art_1794908673368.jpg" ] && [ "$(stat -c%s src/assets/images/bigg_boss_poster_art_1794908673368.jpg)" -gt 250000 ]; then
+              ffmpeg -y -i src/assets/images/bigg_boss_poster_art_1794908673368.jpg -vf "scale='min(780,iw)':-2" -q:v 5 src/assets/images/bigg_boss_poster_art_tmp.jpg -loglevel error && mv src/assets/images/bigg_boss_poster_art_tmp.jpg src/assets/images/bigg_boss_poster_art_1794908673368.jpg
+            fi
+          fi
+          npm run build
+          if [ ! -f "dist/index.html" ] || [ ! -d "dist/assets" ]; then
+            echo "ERROR: Web build failed — dist/index.html or dist/assets is missing!"
+            exit 1
+          fi
+          DIST_BYTES=$(du -sb dist | awk '{print $1}')
+          echo "Built dist/ size: $(du -sh dist | awk '{print $1}') (${DIST_BYTES} bytes)"
+          if [ "$DIST_BYTES" -lt 3145728 ]; then
+            echo "ERROR: dist/ bundle is unexpectedly small (${DIST_BYTES} bytes). Aborting to prevent incomplete APK."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK Environment
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          export ANDROID_HOME="/usr/local/lib/android/sdk"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+
+          # Accept SDK licenses and install exact SDK required by android/variables.gradle (SDK 36)
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Sync Capacitor Android & Verify Complete Web Assets
+        id: cap_sync
+        run: |
+          if [ ! -d "android" ]; then
+            ./node_modules/.bin/cap add android
+          fi
+          rm -rf android/app/src/main/assets/public
+          CI=true CAPACITOR_TELEMETRY=false ./node_modules/.bin/cap sync android
+          node scripts/patch-android-plugins.mjs
+
+          # Guarantee complete web dist/ + media/ + data/ + assets/ copy into Android assets/public
+          TARGET_ASSETS="android/app/src/main/assets/public"
+          mkdir -p "$TARGET_ASSETS"
+          if command -v rsync >/dev/null 2>&1; then
+            rsync -a --delete dist/ "$TARGET_ASSETS/"
+          else
+            rm -rf "$TARGET_ASSETS"
+            mkdir -p "$TARGET_ASSETS"
+            cp -a dist/. "$TARGET_ASSETS/"
+          fi
+
+          if [ ! -f "$TARGET_ASSETS/index.html" ] || [ ! -d "$TARGET_ASSETS/assets" ]; then
+            echo "ERROR: Capacitor Android assets/public is incomplete!"
+            exit 1
+          fi
+
+          ASSETS_BYTES=$(du -sb "$TARGET_ASSETS" | awk '{print $1}')
+          echo "Android assets/public size: $(du -sh "$TARGET_ASSETS" | awk '{print $1}') (${ASSETS_BYTES} bytes)"
+          if [ "$ASSETS_BYTES" -lt 3145728 ]; then
+            echo "ERROR: android/app/src/main/assets/public is unexpectedly small (${ASSETS_BYTES} bytes)."
+            exit 1
+          fi
+
+          APP_VERSION_NAME=$(grep -E '^\s*versionName\s+' android/app/build.gradle | head -n1 | sed -E 's/.*versionName\s+"([^"]+)".*/\1/')
+          BASE_VERSION_CODE=$(grep -E '^\s*versionCode\s+' android/app/build.gradle | head -n1 | awk '{print $2}')
+          RUN_NUM="${GITHUB_RUN_NUMBER:-0}"
+          if [ "$RUN_NUM" -gt "$BASE_VERSION_CODE" ] 2>/dev/null; then
+            APP_VERSION_CODE="$RUN_NUM"
+          else
+            APP_VERSION_CODE="$BASE_VERSION_CODE"
+          fi
+          echo "Building AniVora Android APK v${APP_VERSION_NAME} (versionCode ${APP_VERSION_CODE}, base ${BASE_VERSION_CODE}, run #${RUN_NUM})"
+          echo "version_name=${APP_VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${APP_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Decode Release Keystore (when GitHub Secrets configured)
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+              echo "ERROR: Keystore base64 secret is set, but STORE_PASSWORD/ANDROID_KEYSTORE_PASSWORD, KEY_ALIAS/ANDROID_KEY_ALIAS, or KEY_PASSWORD/ANDROID_KEY_PASSWORD is missing in GitHub Secrets!"
+              exit 1
+            fi
+            KEYSTORE_FILE="${RUNNER_TEMP}/anivora-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+            chmod 600 "$KEYSTORE_FILE"
+            if [ ! -s "$KEYSTORE_FILE" ]; then
+              echo "ERROR: Decoded release keystore file is empty!"
+              exit 1
+            fi
+            keytool -list -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null || {
+              echo "ERROR: Release keystore verification failed — check KEYSTORE_BASE64/ANDROID_KEYSTORE_BASE64, STORE_PASSWORD/ANDROID_KEYSTORE_PASSWORD, and KEY_ALIAS/ANDROID_KEY_ALIAS."
+              exit 1
+            }
+            echo "Release keystore decoded and alias verified successfully."
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "path=$KEYSTORE_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "Release keystore secret not configured — falling back to Debug APK."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Signed Release APK (when keystore configured)
+        if: steps.keystore.outputs.configured == 'true'
+        working-directory: ./android
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.cap_sync.outputs.version_code }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew clean assembleRelease --no-daemon --stacktrace
+
+      - name: Build Debug APK (fallback when release signing secrets not yet configured)
+        if: steps.keystore.outputs.configured != 'true'
+        working-directory: ./android
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.cap_sync.outputs.version_code }}
+        run: |
+          chmod +x gradlew
+          ./gradlew clean assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Complete APK Packaging & Integrity
+        run: |
+          if [ "${{ steps.keystore.outputs.configured }}" = "true" ]; then
+            APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Expected APK not found at $APK_PATH"
+            exit 1
+          fi
+
+          APK_BYTES=$(stat -c%s "$APK_PATH")
+          APK_MB=$(awk "BEGIN { printf \"%.2f\", $APK_BYTES / 1048576 }")
+          echo "Built APK: $APK_PATH — ${APK_MB} MB (${APK_BYTES} bytes) — v${{ steps.cap_sync.outputs.version_name }} (code ${{ steps.cap_sync.outputs.version_code }})"
+
+          # Verify APK ZIP archive structure is completely valid and uncorrupted
+          unzip -tq "$APK_PATH" || { echo "ERROR: APK archive failed ZIP integrity check!"; exit 1; }
+
+          APK_ENTRIES=$(unzip -Z1 "$APK_PATH")
+
+          # Verify core Android runtime, Capacitor config, and complete web bundle are packaged inside the APK
+          echo "$APK_ENTRIES" | grep -qx "AndroidManifest.xml" || { echo "ERROR: APK missing AndroidManifest.xml!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -qx "resources.arsc" || { echo "ERROR: APK missing resources.arsc!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -qx "classes.dex" || { echo "ERROR: APK missing classes.dex!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -qx "assets/capacitor.config.json" || { echo "ERROR: APK missing assets/capacitor.config.json!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -qx "assets/public/index.html" || { echo "ERROR: APK missing assets/public/index.html!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -Eq "^assets/public/assets/.*\.js$" || { echo "ERROR: APK missing packaged JS bundles under assets/public/assets/!"; exit 1; }
+          echo "$APK_ENTRIES" | grep -Eq "^assets/public/assets/.*\.css$" || { echo "ERROR: APK missing packaged CSS bundles under assets/public/assets/!"; exit 1; }
+
+          WEB_ASSET_COUNT=$(echo "$APK_ENTRIES" | grep -c "^assets/public/" || true)
+          ABI_LIB_COUNT=$(echo "$APK_ENTRIES" | grep -c "^lib/" || true)
+          echo "Verified APK contents: ${WEB_ASSET_COUNT} web assets, ${ABI_LIB_COUNT} native lib entries"
+
+          if [ "$WEB_ASSET_COUNT" -lt 5 ]; then
+            echo "ERROR: APK has too few packaged web assets (${WEB_ASSET_COUNT}) — dist/ sync is incomplete!"
+            exit 1
+          fi
+
+          # Guard against an empty ~2–3 MB Capacitor stub without falsely failing valid compressed debug/R8-minified release APKs
+          MIN_APK_BYTES=6291456
+          if [ "$APK_BYTES" -lt "$MIN_APK_BYTES" ]; then
+            echo "ERROR: APK size (${APK_MB} MB) is below 6 MB stub threshold — assets or resources were not packaged completely!"
+            exit 1
+          fi
+
+          # Verify APK Signature Scheme v2 integrity via Android SDK apksigner
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          if [ -x "$APKSIGNER" ]; then
+            VERIFY_OUT=$("$APKSIGNER" verify --verbose "$APK_PATH")
+            echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" || {
+              echo "ERROR: APK is not signed with APK Signature Scheme v2!"
+              exit 1
+            }
+            echo "Verified APK signature (APK Signature Scheme v2: true)."
+          fi
+
+          echo "APK packaging & integrity verification PASSED (${APK_MB} MB)."
+
+      - name: Clean Up Temporary Release Keystore
+        if: always() && steps.keystore.outputs.path != ''
+        run: rm -f "${{ steps.keystore.outputs.path }}"
+
+      - name: Publish APK to GitHub Release (apk-latest)
+        id: publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          RELEASE_TAG="apk-latest"
+          VERSION_NAME="${{ steps.cap_sync.outputs.version_name }}"
+          VERSION_CODE="${{ steps.cap_sync.outputs.version_code }}"
+
+          if [ "${{ steps.keystore.outputs.configured }}" = "true" ]; then
+            APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+            BUILD_VARIANT="Signed Release"
+          else
+            APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+            BUILD_VARIANT="Debug"
+          fi
+
+          APK_BYTES=$(stat -c%s "$APK_SRC")
+          APK_MB=$(awk "BEGIN { printf \"%.2f\", $APK_BYTES / 1048576 }")
+          ASSET_NAME="AniVora-latest.apk"
+          STAGED_APK="${RUNNER_TEMP}/${ASSET_NAME}"
+          cp "$APK_SRC" "$STAGED_APK"
+
+          RELEASE_TITLE="AniVora Android APK (Latest)"
+          RELEASE_NOTES="Automated Android APK build (${BUILD_VARIANT}).
+          - **Version:** v${VERSION_NAME} (code ${VERSION_CODE})
+          - **APK Size:** ${APK_MB} MB
+          - **Commit:** \`${SHA}\`
+          - **Workflow Run:** https://github.com/${REPO}/actions/runs/${RUN_ID}"
+
+          # Ensure tag points to current commit before creating/updating release
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$RELEASE_TAG" "$SHA"
+          git push origin "refs/tags/${RELEASE_TAG}" --force
+
+          if gh release view "$RELEASE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$STAGED_APK" --clobber --repo "$REPO"
+            gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --latest --repo "$REPO"
+          else
+            gh release create "$RELEASE_TAG" "$STAGED_APK" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --latest --repo "$REPO"
+          fi
+
+          rm -f "$STAGED_APK"
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}/${ASSET_NAME}"
+          RELEASE_URL="https://github.com/${REPO}/releases/tag/${RELEASE_TAG}"
+          echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
+          echo "release_url=${RELEASE_URL}" >> "$GITHUB_OUTPUT"
+          echo "Published ${BUILD_VARIANT} APK to GitHub Release: ${DOWNLOAD_URL}"
+
+          {
+            echo "## AniVora Android APK Ready"
+            echo "- **Build:** ${BUILD_VARIANT} — v${VERSION_NAME} (code ${VERSION_CODE}) — ${APK_MB} MB"
+            echo "- **Direct APK Download:** [${ASSET_NAME}](${DOWNLOAD_URL})"
+            echo "- **GitHub Release:** [${RELEASE_TAG}](${RELEASE_URL})"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Signed Release APK Artifact
+        id: upload_release_apk
+        if: steps.keystore.outputs.configured == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: anivora-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+      - name: Upload Debug APK Artifact
+        id: upload_debug_apk
+        if: steps.keystore.outputs.configured != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: anivora-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+      - name: Report APK Build & Release Status
+        if: success()
+        run: |
+          if [ "${{ steps.keystore.outputs.configured }}" = "true" ]; then
+            UPLOAD_OUTCOME="${{ steps.upload_release_apk.outcome }}"
+            APK_LABEL="Signed Release APK"
+          else
+            UPLOAD_OUTCOME="${{ steps.upload_debug_apk.outcome }}"
+            APK_LABEL="Debug APK"
+          fi
+          echo "Direct GitHub Release APK download: ${{ steps.publish_release.outputs.download_url }}"
+          if [ "$UPLOAD_OUTCOME" != "success" ]; then
+            echo "::warning::${APK_LABEL} is available on GitHub Releases (${{ steps.publish_release.outputs.release_url }}). Optional workflow artifact upload was skipped/failed (likely artifact storage quota full)."
+          else
+            echo "${APK_LABEL} built, published to GitHub Release (apk-latest), and uploaded as a 1-day artifact."
+          fi
