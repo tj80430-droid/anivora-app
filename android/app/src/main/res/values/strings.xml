@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AniVora</string>
+    <string name="title_activity_main">AniVora</string>
+    <string name="package_name">com.anivora.app</string>
+    <string name="custom_url_scheme">com.anivora.app</string>
+    <string name="server_client_id">869240721616-6pjkt6ic1b6csjp3q6hkj72rmitjh0i8.apps.googleusercontent.com</string>
+</resources>

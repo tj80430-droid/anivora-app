@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="anivora_movies" path="Movies/AniVora/" />
+    <external-files-path name="anivora_external_movies" path="Movies/AniVora/" />
+    <external-path name="anivora_public_downloads" path="Download/AniVora/" />
+    <external-files-path name="anivora_external_downloads" path="Download/AniVora/" />
+    <files-path name="anivora_downloads" path="downloads/" />
+    <cache-path name="anivora_share_cache" path="share/" />
+    <cache-path name="anivora_apk_updates" path="updates/" />
+</paths>

@@ -1,0 +1,776 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile document for signed-in (Google/Email) and guest sessions",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "guestLabel": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "avatar": { "type": "string", "maxLength": 1000 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "authProvider": { "type": "string", "enum": ["google", "email", "guest"] },
+        "loginMethod": { "type": "string", "maxLength": 40 },
+        "deviceId": { "type": "string", "maxLength": 64 },
+        "deviceInfo": { "type": "string", "maxLength": 180 },
+        "deviceBadge": { "type": "string", "enum": ["Android", "iOS", "PC"] },
+        "isGuest": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user", "master_admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "firstSeenAt": { "type": "number" },
+        "lastActive": { "type": "string" },
+        "lastActiveAt": { "type": "number" },
+        "lastLoginAt": { "type": "number" },
+        "lastHeartbeat": { "type": "number" },
+        "isOnline": { "type": "boolean" },
+        "passVerifiedAt": { "type": "number" },
+        "passUnlockedUntil": { "type": "number" },
+        "passExpiresAt": { "type": "number" },
+        "currentScreen": { "type": "string", "maxLength": 120 },
+        "membershipTier": { "type": "string", "enum": ["free", "plus", "pro"] },
+        "membershipUpdatedAt": { "type": "number" },
+        "membershipUpdatedBy": { "type": "string", "maxLength": 160 },
+        "isBlocked": { "type": "boolean" },
+        "blockedAt": { "type": "number" },
+        "blockedReason": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["uid", "authProvider", "isGuest", "role"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Single Master Admin access control document (server Admin SDK written only)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["master_admin"] },
+        "assignedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "SystemSecurity": {
+      "title": "SystemSecurity",
+      "description": "Locked Master Admin configuration written exclusively by trusted Firebase Admin SDK",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["master_admin"] },
+        "locked": { "type": "boolean" },
+        "verifiedAt": { "type": "string" }
+      },
+      "required": ["uid", "role", "locked"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Server-side audit log for Master Admin authentication and security events",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "action": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "uid", "action", "timestamp"]
+    },
+    "Anime": {
+      "title": "Anime",
+      "description": "Anime & series catalog title metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tmdbId": { "type": "number" },
+        "title": { "type": "string" },
+        "originalTitle": { "type": "string" },
+        "description": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "rating": { "type": "number" },
+        "releaseYear": { "type": "number" },
+        "genres": { "type": "array" },
+        "audioLanguages": { "type": "array" },
+        "totalSeasons": { "type": "number" },
+        "totalEpisodes": { "type": "number" },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "streamType": { "type": "string", "enum": ["hls", "mp4", "embed"] },
+        "subtitleUrl": { "type": "string" },
+        "servers": { "type": "array" },
+        "duration": { "type": "string" },
+        "director": { "type": "string" },
+        "isFeatured": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isPopular": { "type": "boolean" },
+        "isAdminPost": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "category": { "type": "string" },
+        "originalLanguage": { "type": "string" },
+        "tagline": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "title", "posterUrl", "rating", "releaseYear"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "Episode stream information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "animeId": { "type": "string" },
+        "seasonNumber": { "type": "number" },
+        "episodeNumber": { "type": "number" },
+        "title": { "type": "string" },
+        "duration": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "streamType": { "type": "string", "enum": ["hls", "mp4", "embed"] },
+        "subtitleUrl": { "type": "string" },
+        "servers": { "type": "array" },
+        "audioLanguage": { "type": "string" },
+        "quality": { "type": "string" },
+        "published": { "type": "boolean" }
+      },
+      "required": ["id", "animeId", "seasonNumber", "episodeNumber", "title", "videoUrl"]
+    },
+    "Movie": {
+      "title": "Movie",
+      "description": "Hollywood, Bollywood, and Anime Movie metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tmdbId": { "type": "number" },
+        "title": { "type": "string" },
+        "originalTitle": { "type": "string" },
+        "description": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "backdropUrl": { "type": "string" },
+        "rating": { "type": "number" },
+        "releaseYear": { "type": "number" },
+        "releaseDate": { "type": "string" },
+        "duration": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "streamType": { "type": "string", "enum": ["hls", "mp4", "embed"] },
+        "subtitleUrl": { "type": "string" },
+        "servers": { "type": "array" },
+        "trailerUrl": { "type": "string" },
+        "director": { "type": "string" },
+        "genres": { "type": "array" },
+        "audioLanguages": { "type": "array" },
+        "category": { "type": "string" },
+        "originalLanguage": { "type": "string" },
+        "isApproved": { "type": "boolean" },
+        "isPopular": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isAdminPost": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "title", "posterUrl"]
+    },
+    "SyncHistory": {
+      "title": "SyncHistory",
+      "description": "Log of automatic or manual movie syncs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "moviesFound": { "type": "number" },
+        "moviesImported": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "error"] },
+        "error": { "type": "string" },
+        "trigger": { "type": "string", "enum": ["manual", "automatic"] }
+      },
+      "required": ["id", "timestamp", "status"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Anime genre or categorization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Hero banner slide item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "animeId": { "type": "string" },
+        "title": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "order": { "type": "number" }
+      },
+      "required": ["id", "imageUrl", "active"]
+    },
+    "Watchlist": {
+      "title": "Watchlist",
+      "description": "User saved watchlist item",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "animeId": { "type": "string" },
+        "addedAt": { "type": "string" }
+      },
+      "required": ["userId", "animeId"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Push notification announcement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "message"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Global application setting or toggle",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "type": "string" }
+      },
+      "required": ["key"]
+    },
+    "LiveChannel": {
+      "title": "LiveChannel",
+      "description": "Live TV or IPTV channel stream",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "streamType": { "type": "string", "enum": ["hls", "mp4", "embed"] },
+        "language": { "type": "string" },
+        "isLive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "streamUrl"]
+    },
+    "WatchHistory": {
+      "title": "WatchHistory",
+      "description": "User watch progress for an episode or movie",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "animeId": { "type": "string" },
+        "episodeId": { "type": "string" },
+        "progress": { "type": "number" },
+        "duration": { "type": "number" },
+        "title": { "type": "string" },
+        "poster": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "animeId", "episodeId"]
+    },
+    "AnalyticsWatchTime": {
+      "title": "AnalyticsWatchTime",
+      "description": "User watch time in seconds and completion percentage per media item",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mediaId": { "type": "string" },
+        "mediaTitle": { "type": "string" },
+        "watchedSeconds": { "type": "number" },
+        "totalDuration": { "type": "number" },
+        "completionPercentage": { "type": "number" },
+        "lastUpdated": { "type": "string" }
+      },
+      "required": ["userId", "mediaId", "mediaTitle", "watchedSeconds", "totalDuration"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket with automated AI assistant reply and admin review status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "message": { "type": "string" },
+        "aiReply": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "Pending Admin Review", "resolved"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "userEmail", "message", "status"]
+    },
+    "LateNightVideo": {
+      "title": "LateNightVideo",
+      "description": "Age-restricted (18+) Late Night live/VOD video entry managed strictly by Master Admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "thumbnailUrl": { "type": "string", "maxLength": 2000 },
+        "videoUrl": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "streamType": { "type": "string", "enum": ["hls", "mp4", "embed"] },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "qualityLabel": { "type": "string", "maxLength": 32 },
+        "qualitySources": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "isAgeRestricted": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "urlValidated": { "type": "boolean" },
+        "validatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "category", "thumbnailUrl", "videoUrl", "streamType", "duration", "isAgeRestricted", "published", "createdAt", "updatedAt"]
+    },
+    "LiveVisitor": {
+      "title": "LiveVisitor",
+      "description": "Lightweight anonymous visitor entry and heartbeat record for Master Admin Live Users Radar",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "minLength": 5, "maxLength": 16, "pattern": "^USR-[0-9]{4,6}$" },
+        "deviceType": { "type": "string", "enum": ["Android Mobile", "iOS Mobile", "Desktop"] },
+        "deviceBadge": { "type": "string", "enum": ["Android", "iOS", "PC"] },
+        "entryPage": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "joinedAt": { "type": "number" },
+        "lastSeen": { "type": "number" }
+      },
+      "required": ["visitorId", "deviceType", "deviceBadge", "entryPage", "joinedAt", "lastSeen"]
+    },
+    "DevicePass": {
+      "title": "DevicePass",
+      "description": "Device-bound 24-hour verification unlock pass token persisted across app restarts",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "minLength": 12, "maxLength": 64, "pattern": "^dev_[a-zA-Z0-9_-]{8,60}$" },
+        "passToken": { "type": "string", "minLength": 12, "maxLength": 128 },
+        "verifiedAt": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["deviceId", "passToken", "verifiedAt", "expiresAt"]
+    },
+    "GuestUser": {
+      "title": "GuestUser",
+      "description": "Individual per-device guest user tracking record for Admin Panel live and historical guest analytics",
+      "type": "object",
+      "properties": {
+        "guestId": { "type": "string", "minLength": 10, "maxLength": 64, "pattern": "^guest_[a-zA-Z0-9_-]{4,58}$" },
+        "deviceId": { "type": "string", "minLength": 12, "maxLength": 64, "pattern": "^dev_[a-zA-Z0-9_-]{8,60}$" },
+        "deviceInfo": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "deviceBadge": { "type": "string", "enum": ["Android", "iOS", "PC"] },
+        "firstSeenAt": { "type": "number" },
+        "lastActiveAt": { "type": "number" },
+        "lastHeartbeat": { "type": "number" },
+        "isOnline": { "type": "boolean" },
+        "passUnlockedUntil": { "type": "number" },
+        "currentScreen": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["guestId", "deviceId", "deviceInfo", "deviceBadge", "firstSeenAt", "lastActiveAt", "lastHeartbeat", "isOnline", "passUnlockedUntil"]
+    },
+    "AppConfigStatus": {
+      "title": "AppConfigStatus",
+      "description": "Live app maintenance mode and minimum version / force-update configuration stored at appConfig/status",
+      "type": "object",
+      "properties": {
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 600 },
+        "minVersionCode": { "type": "number" },
+        "latestVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "updateUrl": { "type": "string", "maxLength": 1000 },
+        "forceUpdate": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["maintenanceMode", "minVersionCode", "latestVersion", "updateUrl", "forceUpdate"]
+    },
+    "AppInstall": {
+      "title": "AppInstall",
+      "description": "Unique device app install/activation record keyed by persistent deviceId",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "minLength": 12, "maxLength": 64, "pattern": "^dev_[a-zA-Z0-9_-]{8,60}$" },
+        "platform": { "type": "string", "enum": ["android", "ios", "web"] },
+        "isNative": { "type": "boolean" },
+        "appVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "versionCode": { "type": "number" },
+        "deviceInfo": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "firstInstalledAt": { "type": "number" },
+        "lastActiveAt": { "type": "number" }
+      },
+      "required": ["deviceId", "platform", "isNative", "appVersion", "versionCode", "deviceInfo", "firstInstalledAt", "lastActiveAt"]
+    },
+    "ApkDownloadClick": {
+      "title": "ApkDownloadClick",
+      "description": "Tracked APK download or update link click event for real Admin Panel analytics",
+      "type": "object",
+      "properties": {
+        "clickId": { "type": "string", "minLength": 10, "maxLength": 64, "pattern": "^dl_[a-zA-Z0-9_-]{6,58}$" },
+        "deviceId": { "type": "string", "minLength": 12, "maxLength": 64, "pattern": "^dev_[a-zA-Z0-9_-]{8,60}$" },
+        "source": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetUrl": { "type": "string", "maxLength": 1000 },
+        "platform": { "type": "string", "enum": ["android", "ios", "web"] },
+        "clickedAt": { "type": "number" }
+      },
+      "required": ["clickId", "deviceId", "source", "targetUrl", "platform", "clickedAt"]
+    },
+    "StreamProviderConfig": {
+      "title": "StreamProviderConfig",
+      "description": "Admin-managed stream extractor, server routing, and metadata discovery provider configuration with playback health metrics",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["direct-storage", "anivora-backend", "archive-org", "vidsrc-embed", "custom-http", "metadata-discovery"] },
+        "enabled": { "type": "boolean" },
+        "priority": { "type": "number" },
+        "timeoutMs": { "type": "number" },
+        "baseUrl": { "type": "string", "maxLength": 500 },
+        "streamUrlTemplate": { "type": "string", "maxLength": 600 },
+        "playerMode": { "type": "string", "enum": ["native", "web"] },
+        "supportsMovies": { "type": "boolean" },
+        "supportsSeries": { "type": "boolean" },
+        "supportsAnime": { "type": "boolean" },
+        "supportsLiveTv": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "stats": { "type": "object" }
+      },
+      "required": ["id", "name", "kind", "enabled", "priority", "timeoutMs", "baseUrl", "playerMode", "supportsMovies", "supportsSeries", "supportsAnime", "supportsLiveTv", "updatedAt"]
+    },
+    "LatestRelease": {
+      "title": "LatestRelease",
+      "description": "Latest public Android APK release metadata stored at app_config/latest_release and managed strictly by Master Admin",
+      "type": "object",
+      "properties": {
+        "downloadUrl": { "type": "string", "maxLength": 2000 },
+        "backupUrl": { "type": "string", "maxLength": 2000 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "fileSize": { "type": "string", "maxLength": 40 },
+        "fileSizeBytes": { "type": "number" },
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "releaseNotes": { "type": "string", "maxLength": 4000 },
+        "storagePath": { "type": "string", "maxLength": 256 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["downloadUrl", "fileName", "fileSize", "version", "releaseNotes", "updatedAt"]
+    },
+    "MaintenanceConfig": {
+      "title": "MaintenanceConfig",
+      "description": "Single source of truth for real-time Maintenance Mode stored at app_config/maintenance and written strictly by Master Admin",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 600 },
+        "maintenanceMessage": { "type": "string", "maxLength": 600 },
+        "telegramUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["enabled"]
+    },
+    "BlockedMovies": {
+      "title": "BlockedMovies",
+      "description": "Real-time registry of automatically blocked broken movie TMDB IDs and Archive/catalog string IDs stored at app_config/blocked_movies",
+      "type": "object",
+      "properties": {
+        "tmdbIds": { "type": "array" },
+        "blockedIds": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "DailySyncConfig": {
+      "title": "DailySyncConfig",
+      "description": "Automated daily Internet Archive movie discovery sync state stored at app_config/daily_sync",
+      "type": "object",
+      "properties": {
+        "lastSyncedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "currentPage": { "type": "number" },
+        "dailyCount": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["lastSyncedDate", "currentPage", "updatedAt"]
+    },
+    "DailyAutoMovie": {
+      "title": "DailyAutoMovie",
+      "description": "Verified full-length direct MP4 movie automatically discovered from Internet Archive and published daily",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^daily-ia-[a-zA-Z0-9_.-]{2,180}$", "maxLength": 190 },
+        "archiveId": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]{2,180}$", "maxLength": 180 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "posterUrl": { "type": "string", "pattern": "^https://archive\\.org/services/img/.*$", "maxLength": 1000 },
+        "bannerUrl": { "type": "string", "pattern": "^https://archive\\.org/services/img/.*$", "maxLength": 1000 },
+        "streamUrl": { "type": "string", "pattern": "^https://archive\\.org/download/.*\\.mp4([?#].*)?$", "maxLength": 2000 },
+        "videoUrl": { "type": "string", "pattern": "^https://archive\\.org/download/.*\\.mp4([?#].*)?$", "maxLength": 2000 },
+        "streamType": { "type": "string", "enum": ["mp4"] },
+        "releaseYear": { "type": "number" },
+        "rating": { "type": "number" },
+        "genres": { "type": "array" },
+        "category": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["Movie"] },
+        "duration": { "type": "string", "maxLength": 40 },
+        "fileSizeBytes": { "type": "number" },
+        "postedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "postedAt": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "isDailyAutoMovie": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["internet-archive-daily"] },
+        "totalSeasons": { "type": "number" },
+        "totalEpisodes": { "type": "number" },
+        "audioLanguages": { "type": "array" },
+        "originalLanguage": { "type": "string", "maxLength": 16 },
+        "servers": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "archiveId",
+        "title",
+        "description",
+        "posterUrl",
+        "bannerUrl",
+        "streamUrl",
+        "videoUrl",
+        "streamType",
+        "fileSizeBytes",
+        "postedDate",
+        "postedAt",
+        "isDailyAutoMovie",
+        "published",
+        "source"
+      ]
+    },
+    "DeadChannelsRegistry": {
+      "title": "DeadChannelsRegistry",
+      "description": "Real-time list of dead/unresponsive Live TV channel IDs and stream URLs stored at app_config/dead_channels",
+      "type": "object",
+      "properties": {
+        "channelIds": { "type": "array" },
+        "streamUrls": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "SponsoredBannerConfig": {
+      "title": "SponsoredBannerConfig",
+      "description": "Admin-controlled Sponsored Ad Banner configuration stored at app_config/sponsored_banner",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "label": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "linkUrl": { "type": "string", "maxLength": 2000 },
+        "htmlCode": { "type": "string", "maxLength": 8000 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["enabled"]
+    },
+    "TelegramBannerConfig": {
+      "title": "TelegramBannerConfig",
+      "description": "Admin-controlled Official Telegram Banner configuration stored at app_config/telegram_banner",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "badgeText": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 320 },
+        "linkUrl": { "type": "string", "maxLength": 2000 },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["enabled"]
+    },
+    "ManagedAd": {
+      "title": "ManagedAd",
+      "description": "Admin-managed Sponsored Ad card in the Firestore ads collection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "slot": { "type": "string", "enum": ["home", "hub"] },
+        "label": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "linkUrl": { "type": "string", "maxLength": 2000 },
+        "htmlCode": { "type": "string", "maxLength": 8000 },
+        "order": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "enabled", "slot"]
+    },
+    "AppLockConfig": {
+      "title": "AppLockConfig",
+      "description": "Real-time Full App Lock / Force Telegram Update config stored at config/appLock and writable strictly by taniyaop29@gmail.com",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "telegramUrl": { "type": "string", "maxLength": 500 },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 600 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["enabled", "telegramUrl"]
+    },
+    "VideoServerLock": {
+      "title": "VideoServerLock",
+      "description": "Global Video Server Lock configuration stored at app_config/video_server_lock (ON/LOCKED by default)",
+      "type": "object",
+      "properties": {
+        "locked": { "type": "boolean" },
+        "lockReason": { "type": "string", "maxLength": 300 },
+        "hideRawStreamUrls": { "type": "boolean" },
+        "lockServerSwitcher": { "type": "boolean" },
+        "lockCustomServers": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["locked", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "User profiles collection"
+    },
+    "/system_security/{docId}": {
+      "schema": { "$ref": "SystemSecurity" },
+      "description": "Server-locked Master Admin identity document"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "Admin" },
+      "description": "Single Master Admin access control collection"
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "AdminAuditLog" },
+      "description": "Server-side security and admin audit log"
+    },
+    "/anime/{animeId}": {
+      "schema": { "$ref": "Anime" },
+      "description": "Anime catalog collection"
+    },
+    "/anime/{animeId}/episodes/{episodeId}": {
+      "schema": { "$ref": "Episode" },
+      "description": "Series episode stream documents nested under parent anime/series"
+    },
+    "/episodes/{episodeId}": {
+      "schema": { "$ref": "Episode" },
+      "description": "Direct episodes collection"
+    },
+    "/movies/{movieId}": {
+      "schema": { "$ref": "Movie" },
+      "description": "Anime movies collection"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "Category" },
+      "description": "Categories and genres"
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "Banner" },
+      "description": "Hero carousel banners"
+    },
+    "/hero_banners/{bannerId}": {
+      "schema": { "$ref": "Banner" },
+      "description": "Live hero carousel banners"
+    },
+    "/watchlist/{watchlistId}": {
+      "schema": { "$ref": "Watchlist" },
+      "description": "User watchlists"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Announcements and push notifications"
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "AppSetting" },
+      "description": "System settings and toggles"
+    },
+    "/sync_history/{syncId}": {
+      "schema": { "$ref": "SyncHistory" },
+      "description": "Logs of movie discovery sync operations"
+    },
+    "/live_channels/{channelId}": {
+      "schema": { "$ref": "LiveChannel" },
+      "description": "IPTV and Live TV channels"
+    },
+    "/watch_history/{historyId}": {
+      "schema": { "$ref": "WatchHistory" },
+      "description": "User playback history"
+    },
+    "/analytics_watch_time/{watchId}": {
+      "schema": { "$ref": "AnalyticsWatchTime" },
+      "description": "User watch duration and completion percentage analytics"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "SupportTicket" },
+      "description": "User support tickets with AI support assistant replies"
+    },
+    "/late_night_videos/{videoId}": {
+      "schema": { "$ref": "LateNightVideo" },
+      "description": "Dedicated 18+ / Late Night validated video catalog separate from normal anime and movies"
+    },
+    "/live_visitors/{visitorId}": {
+      "schema": { "$ref": "LiveVisitor" },
+      "description": "Real-time anonymous visitor entry and heartbeat telemetry for Master Admin Live Users Radar"
+    },
+    "/device_passes/{deviceId}": {
+      "schema": { "$ref": "DevicePass" },
+      "description": "Device-bound 24-hour unlock passes so unlocked devices never see repeated ad walls"
+    },
+    "/guest_users/{guestId}": {
+      "schema": { "$ref": "GuestUser" },
+      "description": "Individual unique guest user records tracked per device for Admin Panel visibility"
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "AppConfigStatus" },
+      "description": "Global maintenance toggle and minimum version / force-update status config (appConfig/status)"
+    },
+    "/app_installs/{deviceId}": {
+      "schema": { "$ref": "AppInstall" },
+      "description": "Unique device install/activation tracking records for real Admin Panel install counts"
+    },
+    "/apk_download_clicks/{clickId}": {
+      "schema": { "$ref": "ApkDownloadClick" },
+      "description": "Tracked APK download and update link click telemetry"
+    },
+    "/stream_providers/{providerId}": {
+      "schema": { "$ref": "StreamProviderConfig" },
+      "description": "Admin-managed stream providers, extractors, priority settings, and verified playback health statistics"
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "LatestRelease" },
+      "description": "Live public configuration documents (latest_release, maintenance, blocked_movies, daily_sync, dead_channels, sponsored_banner, telegram_banner, video_server_lock)"
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "ManagedAd" },
+      "description": "Admin-managed Sponsored Ad Banner entries"
+    },
+    "/auto_daily_movies/{movieId}": {
+      "schema": { "$ref": "DailyAutoMovie" },
+      "description": "Daily auto-posted verified full-length direct MP4 movies from Internet Archive"
+    },
+    "/config/{docId}": {
+      "schema": { "$ref": "AppLockConfig" },
+      "description": "Real-time Full App Lock / Force Telegram Update document (config/appLock)"
+    }
+  }
+}

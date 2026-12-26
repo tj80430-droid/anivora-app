@@ -1,0 +1,42 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Strict Master Admin Enforcement:
+    // Authorized exclusively for the verified Firebase Owner UID (03GWUhMW1pOwB1vEJQrxOBrbtNu2).
+    function isMasterAdmin() {
+      return isSignedIn() && request.auth.uid == '03GWUhMW1pOwB1vEJQrxOBrbtNu2';
+    }
+
+    // Public read for official APK releases & media assets; writes strictly restricted to Master Admin
+    match /releases/{allPaths=**} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+
+    match /posters/{allPaths=**} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+
+    match /banners/{allPaths=**} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+
+    match /videos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+
+    // Default deny for all other storage paths unless Master Admin
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+  }
+}

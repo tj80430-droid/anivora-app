@@ -1,0 +1,968 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 256;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Strict Master Admin Enforcement:
+    // Authorized exclusively for the verified Owner UID, verified Owner email (taniyaop29@gmail.com),
+    // or explicitly provisioned /admins/{uid} documents.
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == '03GWUhMW1pOwB1vEJQrxOBrbtNu2' ||
+        (request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'taniyaop29@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStrictOwnerAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == '03GWUhMW1pOwB1vEJQrxOBrbtNu2' ||
+        (request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'taniyaop29@gmail.com')
+      );
+    }
+
+    function isSafeUserRole(data) {
+      return (!('role' in data) || data.role == 'user') &&
+        !('isAdmin' in data) &&
+        !('masterAdmin' in data) &&
+        !('isBlocked' in data) &&
+        !('blockedAt' in data) &&
+        !('blockedReason' in data) &&
+        !('membershipTier' in data) &&
+        !('membershipUpdatedAt' in data) &&
+        !('membershipUpdatedBy' in data) &&
+        !('sessionRevokedAt' in data);
+    }
+
+    function isSafeUserSelfUpdate(data, prev) {
+      return (!('uid' in data) || data.uid == request.auth.uid) &&
+        (!('role' in data) || data.role == 'user') &&
+        (!('isAdmin' in data) || (('isAdmin' in prev) && data.isAdmin == prev.isAdmin && data.isAdmin == false)) &&
+        !('masterAdmin' in data) &&
+        !data.diff(prev).affectedKeys().hasAny([
+          'isBlocked',
+          'blockedAt',
+          'blockedReason',
+          'membershipTier',
+          'membershipUpdatedAt',
+          'membershipUpdatedBy',
+          'sessionRevokedAt'
+        ]);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 4000;
+    }
+
+    function isValidWatchTime(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.mediaId is string && data.mediaId.size() >= 1 && data.mediaId.size() <= 256 &&
+        data.watchedSeconds is number && data.watchedSeconds >= 0 &&
+        data.totalDuration is number && data.totalDuration >= 0;
+    }
+
+    // 0. Locked System Security Config
+    match /system_security/{docId} {
+      allow get, list: if isMasterAdmin();
+      allow write: if isMasterAdmin();
+    }
+
+    function isValidGuestProfileInUsers(data, userId) {
+      return userId.matches('^guest_[a-zA-Z0-9_-]{4,58}$') &&
+        data.keys().hasAll([
+          'uid', 'displayName', 'authProvider', 'deviceId', 'isGuest', 'role', 'createdAt', 'lastActiveAt', 'isOnline'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'guestLabel', 'displayName', 'username', 'photoURL',
+          'avatar', 'avatarUrl', 'authProvider', 'loginMethod', 'deviceId',
+          'deviceInfo', 'deviceBadge', 'isGuest', 'role', 'createdAt',
+          'firstSeenAt', 'lastActive', 'lastActiveAt', 'lastHeartbeat',
+          'isOnline', 'passUnlockedUntil', 'passExpiresAt', 'currentScreen',
+          'membershipTier', 'membershipUpdatedAt', 'membershipUpdatedBy',
+          'isBlocked', 'blockedAt', 'blockedReason', 'sessionRevokedAt', 'updatedBy'
+        ]) &&
+        data.uid is string && data.uid == userId &&
+        data.isGuest is bool && data.isGuest == true &&
+        data.authProvider is string && data.authProvider == 'guest' &&
+        data.role is string && data.role == 'user' &&
+        !('isAdmin' in data) &&
+        !('masterAdmin' in data) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        (!('username' in data) || (data.username is string && data.username.size() >= 1 && data.username.size() <= 120)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('guestLabel' in data) || (data.guestLabel is string && data.guestLabel.size() <= 120)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 1000)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+        (!('loginMethod' in data) || (data.loginMethod is string && data.loginMethod == 'Guest')) &&
+        data.deviceId is string && data.deviceId.size() >= 12 && data.deviceId.size() <= 64 && data.deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 180)) &&
+        (!('deviceBadge' in data) || (data.deviceBadge in ['Android', 'iOS', 'PC'])) &&
+        data.createdAt is string && data.createdAt.size() >= 8 && data.createdAt.size() <= 64 &&
+        (!('firstSeenAt' in data) || (data.firstSeenAt is number && data.firstSeenAt > 0)) &&
+        (!('lastActive' in data) || (data.lastActive is timestamp || data.lastActive is number)) &&
+        data.lastActiveAt is number && data.lastActiveAt > 0 &&
+        (!('lastHeartbeat' in data) || (data.lastHeartbeat is number && data.lastHeartbeat > 0)) &&
+        data.isOnline is bool &&
+        (!('passUnlockedUntil' in data) || (data.passUnlockedUntil is number && data.passUnlockedUntil >= 0)) &&
+        (!('passExpiresAt' in data) || (data.passExpiresAt is number && data.passExpiresAt >= 0)) &&
+        (!('currentScreen' in data) || (data.currentScreen is string && data.currentScreen.size() <= 120));
+    }
+
+    // 1. Users collection (Zero self-promotion; writes strictly owner, validated per-guest upsert, or Master Admin)
+    match /users/{userId} {
+      allow get, list: if true;
+      allow create: if isValidId(userId) && (
+        isMasterAdmin() ||
+        (isOwner(userId) && isSafeUserRole(incoming())) ||
+        (
+          isValidGuestProfileInUsers(incoming(), userId) &&
+          !('membershipTier' in incoming()) &&
+          !('membershipUpdatedAt' in incoming()) &&
+          !('membershipUpdatedBy' in incoming()) &&
+          !('isBlocked' in incoming()) &&
+          !('blockedAt' in incoming()) &&
+          !('blockedReason' in incoming()) &&
+          !('sessionRevokedAt' in incoming())
+        )
+      );
+      allow update: if isValidId(userId) && (
+        isMasterAdmin() ||
+        (isOwner(userId) && isSafeUserSelfUpdate(incoming(), existing())) ||
+        (
+          isValidGuestProfileInUsers(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          (!('deviceId' in existing()) || incoming().deviceId == existing().deviceId) &&
+          (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'guestLabel', 'displayName', 'username', 'photoURL',
+            'avatar', 'avatarUrl', 'deviceInfo', 'deviceBadge',
+            'lastActive', 'lastActiveAt', 'lastHeartbeat',
+            'isOnline', 'passUnlockedUntil', 'passExpiresAt', 'currentScreen'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && isMasterAdmin() && userId != request.auth.uid;
+    }
+
+    // 2. Admins collection (Read enabled for admin verification; writes strictly Master Admin)
+    match /admins/{userId} {
+      allow get, list: if true;
+      allow write: if isValidId(userId) && isMasterAdmin();
+    }
+
+    // 2b. Admin Audit Logs
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isMasterAdmin();
+      allow write: if isMasterAdmin();
+    }
+
+    // 3. Anime catalog (Public streaming read, strictly Master Admin write)
+    match /anime/{animeId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(animeId) && isMasterAdmin();
+
+      match /episodes/{episodeId} {
+        allow read: if true;
+        allow create, update, delete: if isValidId(animeId) && isValidId(episodeId) && isMasterAdmin();
+      }
+    }
+
+    // 4. Direct Episodes collection
+    match /episodes/{episodeId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(episodeId) && isMasterAdmin();
+    }
+
+    // 5. Movies collection (Public streaming read, strictly Master Admin write)
+    match /movies/{movieId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(movieId) && isMasterAdmin();
+    }
+
+    // 5b. Movie overrides collection (Public streaming read, strictly Master Admin write)
+    match /movie_overrides/{movieId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(movieId) && isMasterAdmin();
+    }
+
+    // 6. Categories / Genres collection
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(categoryId) && isMasterAdmin();
+    }
+
+    // 7. Banners / Sliders collections
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(bannerId) && isMasterAdmin();
+    }
+
+    match /hero_banners/{bannerId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(bannerId) && isMasterAdmin();
+    }
+
+    // 8. Watchlist collection (Strictly per-user isolated)
+    match /watchlist/{watchlistId} {
+      allow get: if isValidId(watchlistId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isMasterAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isMasterAdmin());
+      allow create: if isValidId(watchlistId) && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if isValidId(watchlistId) && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(watchlistId) && isSignedIn() && (existing().userId == request.auth.uid || isMasterAdmin());
+    }
+
+    // 9. Notifications collection (Broadcasts read by users, writes strictly Master Admin)
+    match /notifications/{notificationId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(notificationId) && isMasterAdmin();
+    }
+
+    // 10. App Settings collection (Strictly Master Admin write, readable for app config)
+    match /app_settings/{settingId} {
+      allow read: if true;
+      allow write: if isMasterAdmin();
+    }
+
+    // 11. Live Channels collection
+    match /live_channels/{channelId} {
+      allow read: if true;
+      allow create, update, delete: if isValidId(channelId) && isMasterAdmin();
+    }
+
+    // 12. Watch History (Strictly per-user isolated)
+    match /watch_history/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isMasterAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isMasterAdmin());
+      allow create: if isValidId(historyId) && isSignedIn() && incoming().userId == request.auth.uid;
+      allow update: if isValidId(historyId) && isSignedIn() && existing().userId == request.auth.uid && incoming().userId == request.auth.uid;
+      allow delete: if isValidId(historyId) && isSignedIn() && (existing().userId == request.auth.uid || isMasterAdmin());
+    }
+
+    // 13. Sync History (Protected Admin Data — Master Admin read & write)
+    match /sync_history/{syncId} {
+      allow read, write: if isMasterAdmin();
+    }
+
+    // 14. Password Resets OTP (Strictly Server Admin SDK only — zero client read/write)
+    match /password_resets/{resetId} {
+      allow read, write: if false;
+    }
+
+    // 15. Support Tickets collection
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isMasterAdmin());
+      allow list: if isMasterAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(ticketId) && (isMasterAdmin() || (isSignedIn() && isValidSupportTicket(incoming())));
+      allow update, delete: if isValidId(ticketId) && isMasterAdmin();
+    }
+
+    // 16. Watch Time & Completion Analytics collection
+    match /analytics_watch_time/{watchId} {
+      allow get: if isValidId(watchId) && isSignedIn() && (resource == null || existing().userId == request.auth.uid || isMasterAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isMasterAdmin());
+      allow create: if isValidId(watchId) && (isMasterAdmin() || (isSignedIn() && isValidWatchTime(incoming())));
+      allow update: if isValidId(watchId) && (isMasterAdmin() || (isSignedIn() && existing().userId == request.auth.uid && isValidWatchTime(incoming())));
+      allow delete: if isValidId(watchId) && isMasterAdmin();
+    }
+
+    function isValidLateNightVideo(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'thumbnailUrl', 'videoUrl',
+          'streamType', 'duration', 'isAgeRestricted', 'published',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'thumbnailUrl', 'videoUrl',
+          'streamType', 'duration', 'qualityLabel', 'qualitySources',
+          'description', 'isAgeRestricted', 'published', 'urlValidated',
+          'validatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2000 &&
+        data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 4000 &&
+        data.streamType in ['hls', 'mp4', 'embed'] &&
+        data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 32 &&
+        (!('qualityLabel' in data) || (data.qualityLabel is string && data.qualityLabel.size() <= 32)) &&
+        (!('qualitySources' in data) || (data.qualitySources is list && data.qualitySources.size() <= 6)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.isAgeRestricted == true &&
+        data.published is bool &&
+        (!('urlValidated' in data) || data.urlValidated is bool) &&
+        (!('validatedAt' in data) || (data.validatedAt is string && data.validatedAt.size() <= 64)) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // 17. Dedicated Late Night / 18+ Videos (Public published read, strictly Master Admin write)
+    match /late_night_videos/{videoId} {
+      allow get: if isValidId(videoId) && (resource == null || existing().published == true || isMasterAdmin());
+      allow list: if existing().published == true || isMasterAdmin();
+      allow create: if isValidId(videoId) && isMasterAdmin() && isValidLateNightVideo(incoming()) && incoming().id == videoId;
+      allow update: if isValidId(videoId) && isMasterAdmin() && isValidLateNightVideo(incoming()) && incoming().id == videoId && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(videoId) && isMasterAdmin();
+    }
+
+    function isValidLiveVisitor(data) {
+      return data.keys().hasAll([
+          'visitorId', 'deviceType', 'deviceBadge', 'entryPage', 'joinedAt', 'lastSeen'
+        ]) &&
+        data.keys().hasOnly([
+          'visitorId', 'deviceType', 'deviceBadge', 'entryPage', 'joinedAt', 'lastSeen'
+        ]) &&
+        data.visitorId is string && data.visitorId.size() >= 5 && data.visitorId.size() <= 16 && data.visitorId.matches('^USR-[0-9]{4,6}$') &&
+        data.deviceType in ['Android Mobile', 'iOS Mobile', 'Desktop'] &&
+        data.deviceBadge in ['Android', 'iOS', 'PC'] &&
+        data.entryPage is string && data.entryPage.size() >= 1 && data.entryPage.size() <= 120 &&
+        data.joinedAt is number && data.joinedAt > 0 &&
+        data.lastSeen is number && data.lastSeen > 0;
+    }
+
+    // 18. Live Visitors Radar Telemetry (Lightweight anonymous heartbeat upsert, Master Admin read/list)
+    match /live_visitors/{visitorId} {
+      allow get, list: if isMasterAdmin();
+      allow create, update: if isValidId(visitorId) && isValidLiveVisitor(incoming()) && incoming().visitorId == visitorId;
+      allow delete: if isValidId(visitorId) && isMasterAdmin();
+    }
+
+    function isValidDevicePass(data) {
+      return data.keys().hasAll([
+          'deviceId', 'passToken', 'verifiedAt', 'expiresAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'passToken', 'verifiedAt', 'expiresAt', 'updatedAt'
+        ]) &&
+        data.deviceId is string && data.deviceId.size() >= 12 && data.deviceId.size() <= 64 && data.deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        data.passToken is string && data.passToken.size() >= 12 && data.passToken.size() <= 128 &&
+        data.verifiedAt is number && data.verifiedAt > 0 &&
+        data.expiresAt is number && data.expiresAt > data.verifiedAt && data.expiresAt <= data.verifiedAt + 86460000 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // 19. Device-Bound 24-Hour Verification Pass (Per-device lookup by exact deviceId, list strictly Master Admin)
+    match /device_passes/{deviceId} {
+      allow get: if isValidId(deviceId) && (deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') || isMasterAdmin());
+      allow list: if isMasterAdmin();
+      allow create: if isValidId(deviceId) && deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') && isValidDevicePass(incoming()) && incoming().deviceId == deviceId;
+      allow update: if isValidId(deviceId) && deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') && isValidDevicePass(incoming()) && incoming().deviceId == existing().deviceId;
+      allow delete: if isValidId(deviceId) && isMasterAdmin();
+    }
+
+    function isValidGuestUser(data) {
+      return data.keys().hasAll([
+          'guestId', 'deviceId', 'deviceInfo', 'deviceBadge',
+          'firstSeenAt', 'lastActiveAt', 'lastHeartbeat', 'isOnline', 'passUnlockedUntil'
+        ]) &&
+        data.keys().hasOnly([
+          'guestId', 'deviceId', 'deviceInfo', 'deviceBadge',
+          'firstSeenAt', 'lastActiveAt', 'lastHeartbeat', 'isOnline',
+          'passUnlockedUntil', 'currentScreen'
+        ]) &&
+        data.guestId is string && data.guestId.size() >= 10 && data.guestId.size() <= 64 && data.guestId.matches('^guest_[a-zA-Z0-9_-]{4,58}$') &&
+        data.deviceId is string && data.deviceId.size() >= 12 && data.deviceId.size() <= 64 && data.deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 180 &&
+        data.deviceBadge in ['Android', 'iOS', 'PC'] &&
+        data.firstSeenAt is number && data.firstSeenAt > 0 &&
+        data.lastActiveAt is number && data.lastActiveAt >= data.firstSeenAt &&
+        data.lastHeartbeat is number && data.lastHeartbeat > 0 &&
+        data.isOnline is bool &&
+        data.passUnlockedUntil is number && data.passUnlockedUntil >= 0 &&
+        (!('currentScreen' in data) || (data.currentScreen is string && data.currentScreen.size() <= 120));
+    }
+
+    // 20. Individual Unique Guest Users Tracking (Per-guest self upsert with immutable identity/firstSeenAt, list & delete strictly Master Admin)
+    match /guest_users/{guestId} {
+      allow get, list: if true;
+      allow create: if isValidId(guestId) && (
+        isMasterAdmin() || (
+          guestId.matches('^guest_[a-zA-Z0-9_-]{4,58}$') &&
+          isValidGuestUser(incoming()) &&
+          incoming().guestId == guestId
+        )
+      );
+      allow update: if isValidId(guestId) && (
+        isMasterAdmin() || (
+          guestId.matches('^guest_[a-zA-Z0-9_-]{4,58}$') &&
+          isValidGuestUser(incoming()) &&
+          incoming().guestId == existing().guestId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().firstSeenAt == existing().firstSeenAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceInfo', 'deviceBadge', 'lastActiveAt', 'lastHeartbeat',
+            'isOnline', 'passUnlockedUntil', 'currentScreen'
+          ])
+        )
+      );
+      allow delete: if isValidId(guestId) && isMasterAdmin();
+    }
+
+    function isValidAppConfigStatus(data) {
+      return data.keys().hasAll([
+          'maintenanceMode', 'minVersionCode', 'latestVersion', 'updateUrl', 'forceUpdate'
+        ]) &&
+        data.keys().hasOnly([
+          'maintenanceMode', 'maintenanceMessage', 'minVersionCode',
+          'latestVersion', 'updateUrl', 'forceUpdate', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.maintenanceMode is bool &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 600)) &&
+        data.minVersionCode is number && data.minVersionCode >= 0 && data.minVersionCode <= 999999 &&
+        data.latestVersion is string && data.latestVersion.size() >= 1 && data.latestVersion.size() <= 40 &&
+        data.updateUrl is string && data.updateUrl.size() <= 1000 &&
+        (data.updateUrl.size() == 0 || data.updateUrl.matches('^https://.*')) &&
+        data.forceUpdate is bool &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    // 21. Live App Control Status (Maintenance Mode & Minimum Version / Force Update at appConfig/status)
+    match /appConfig/{docId} {
+      allow get: if isValidId(docId) && (docId == 'status' || isMasterAdmin());
+      allow list: if isMasterAdmin();
+      allow create, update: if isValidId(docId) && docId == 'status' && isMasterAdmin() && isValidAppConfigStatus(incoming());
+      allow delete: if isValidId(docId) && isMasterAdmin();
+    }
+
+    function isValidAppInstall(data) {
+      return data.keys().hasAll([
+          'deviceId', 'platform', 'isNative', 'appVersion',
+          'versionCode', 'deviceInfo', 'firstInstalledAt', 'lastActiveAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deviceId', 'platform', 'isNative', 'appVersion',
+          'versionCode', 'deviceInfo', 'firstInstalledAt', 'lastActiveAt'
+        ]) &&
+        data.deviceId is string && data.deviceId.size() >= 12 && data.deviceId.size() <= 64 &&
+        data.deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        data.platform in ['android', 'ios', 'web'] &&
+        data.isNative is bool &&
+        data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 40 &&
+        data.versionCode is number && data.versionCode >= 0 && data.versionCode <= 999999 &&
+        data.deviceInfo is string && data.deviceInfo.size() >= 1 && data.deviceInfo.size() <= 180 &&
+        data.firstInstalledAt is number && data.firstInstalledAt > 0 &&
+        data.lastActiveAt is number && data.lastActiveAt >= data.firstInstalledAt;
+    }
+
+    // 22. Real Unique App Installs / Activations (Per-device idempotent record; list/delete strictly Master Admin)
+    match /app_installs/{deviceId} {
+      allow get: if isValidId(deviceId) && (deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') || isMasterAdmin());
+      allow list: if isMasterAdmin();
+      allow create: if isValidId(deviceId) &&
+        deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        isValidAppInstall(incoming()) &&
+        incoming().deviceId == deviceId;
+      allow update: if isValidId(deviceId) &&
+        deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        isValidAppInstall(incoming()) && (
+          isMasterAdmin() || (
+            incoming().deviceId == existing().deviceId &&
+            incoming().firstInstalledAt == existing().firstInstalledAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'platform', 'isNative', 'appVersion', 'versionCode', 'deviceInfo', 'lastActiveAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(deviceId) && isMasterAdmin();
+    }
+
+    function isValidApkDownloadClick(data) {
+      return data.keys().hasAll([
+          'clickId', 'deviceId', 'source', 'targetUrl', 'platform', 'clickedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clickId', 'deviceId', 'source', 'targetUrl', 'platform', 'clickedAt'
+        ]) &&
+        data.clickId is string && data.clickId.size() >= 10 && data.clickId.size() <= 64 &&
+        data.clickId.matches('^dl_[a-zA-Z0-9_-]{6,58}$') &&
+        data.deviceId is string && data.deviceId.size() >= 12 && data.deviceId.size() <= 64 &&
+        data.deviceId.matches('^dev_[a-zA-Z0-9_-]{8,60}$') &&
+        data.source is string && data.source.size() >= 1 && data.source.size() <= 60 &&
+        data.targetUrl is string && data.targetUrl.size() <= 1000 &&
+        data.platform in ['android', 'ios', 'web'] &&
+        data.clickedAt is number && data.clickedAt > 0;
+    }
+
+    // 23. Tracked APK Download Link Clicks (Append-only validated create; read/list/delete strictly Master Admin)
+    match /apk_download_clicks/{clickId} {
+      allow get, list: if isMasterAdmin();
+      allow create: if isValidId(clickId) &&
+        clickId.matches('^dl_[a-zA-Z0-9_-]{6,58}$') &&
+        isValidApkDownloadClick(incoming()) &&
+        incoming().clickId == clickId;
+      allow update, delete: if isValidId(clickId) && isMasterAdmin();
+    }
+
+    function isValidStreamProvider(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'kind', 'enabled', 'priority', 'timeoutMs',
+          'baseUrl', 'playerMode', 'supportsMovies', 'supportsSeries',
+          'supportsAnime', 'supportsLiveTv', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'kind', 'enabled', 'priority', 'timeoutMs',
+          'baseUrl', 'streamUrlTemplate', 'playerMode', 'supportsMovies',
+          'supportsSeries', 'supportsAnime', 'supportsLiveTv',
+          'description', 'updatedAt', 'updatedBy', 'stats'
+        ]) &&
+        data.id is string && data.id.size() >= 2 && data.id.size() <= 64 &&
+        data.id.matches('^[a-zA-Z0-9_-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.kind in ['direct-storage', 'anivora-backend', 'archive-org', 'vidsrc-embed', 'custom-http', 'metadata-discovery'] &&
+        data.enabled is bool &&
+        data.priority is number && data.priority >= 1 && data.priority <= 999 &&
+        data.timeoutMs is number && data.timeoutMs >= 2000 && data.timeoutMs <= 30000 &&
+        data.baseUrl is string && data.baseUrl.size() <= 500 &&
+        (!('streamUrlTemplate' in data) || (data.streamUrlTemplate is string && data.streamUrlTemplate.size() <= 600)) &&
+        data.playerMode in ['native', 'web'] &&
+        data.supportsMovies is bool &&
+        data.supportsSeries is bool &&
+        data.supportsAnime is bool &&
+        data.supportsLiveTv is bool &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 320)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('stats' in data) || data.stats is map);
+    }
+
+    // 24. Stream Providers & Extractors Config (Public read for active routing; strictly Master Admin write)
+    match /stream_providers/{providerId} {
+      allow read: if true;
+      allow create, update: if isValidId(providerId) &&
+        providerId.matches('^[a-zA-Z0-9_-]{2,64}$') &&
+        isMasterAdmin() &&
+        isValidStreamProvider(incoming()) &&
+        incoming().id == providerId;
+      allow delete: if isValidId(providerId) && isMasterAdmin();
+    }
+
+    function isValidLatestRelease(data) {
+      return data.keys().hasAll([
+          'downloadUrl', 'fileName', 'fileSize', 'version', 'releaseNotes', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'downloadUrl', 'backupUrl', 'fileName', 'fileSize', 'fileSizeBytes',
+          'version', 'releaseNotes', 'storagePath', 'updatedAt',
+          'updatedByUid', 'updatedByEmail'
+        ]) &&
+        data.downloadUrl is string && data.downloadUrl.size() <= 2000 &&
+        (data.downloadUrl.size() == 0 || data.downloadUrl.matches('^https://.*')) &&
+        (!('backupUrl' in data) || (
+          data.backupUrl is string &&
+          data.backupUrl.size() <= 2000 &&
+          (data.backupUrl.size() == 0 || data.backupUrl.matches('^https://.*'))
+        )) &&
+        data.fileName is string && data.fileName.size() <= 180 &&
+        data.fileSize is string && data.fileSize.size() <= 40 &&
+        (!('fileSizeBytes' in data) || (data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 2147483648)) &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 40 &&
+        data.releaseNotes is string && data.releaseNotes.size() <= 4000 &&
+        (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 256)) &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByEmail' in data) || (data.updatedByEmail is string && data.updatedByEmail.size() <= 160));
+    }
+
+    function isValidMaintenanceConfig(data) {
+      return data.keys().hasOnly([
+          'enabled', 'maintenanceMode', 'title', 'message',
+          'maintenanceMessage', 'telegramUrl', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.enabled is bool &&
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 120)) &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 600)) &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 600)) &&
+        (!('telegramUrl' in data) || (data.telegramUrl is string && data.telegramUrl.size() <= 500)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    function isValidBlockedMovies(data) {
+      return data.keys().hasOnly(['tmdbIds', 'blockedIds', 'updatedAt']) &&
+        (('tmdbIds' in data) || ('blockedIds' in data)) &&
+        (!('tmdbIds' in data) || (data.tmdbIds is list && data.tmdbIds.size() <= 5000)) &&
+        (!('blockedIds' in data) || (data.blockedIds is list && data.blockedIds.size() <= 5000)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidDailySyncConfig(data) {
+      return data.keys().hasAll(['lastSyncedDate', 'currentPage', 'updatedAt']) &&
+        data.keys().hasOnly(['lastSyncedDate', 'currentPage', 'dailyCount', 'updatedAt']) &&
+        data.lastSyncedDate is string &&
+        data.lastSyncedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.currentPage is number &&
+        data.currentPage >= 1 &&
+        data.currentPage <= 10000 &&
+        (!('dailyCount' in data) || (data.dailyCount is number && data.dailyCount >= 0 && data.dailyCount <= 50)) &&
+        data.updatedAt is string &&
+        data.updatedAt.size() >= 1 &&
+        data.updatedAt.size() <= 64;
+    }
+
+    function isValidDailyAutoMovie(data) {
+      return data.keys().hasAll([
+          'id', 'archiveId', 'title', 'description', 'posterUrl', 'bannerUrl',
+          'streamUrl', 'videoUrl', 'streamType', 'fileSizeBytes', 'postedDate',
+          'postedAt', 'isDailyAutoMovie', 'published', 'source'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'archiveId', 'title', 'description', 'posterUrl', 'bannerUrl',
+          'streamUrl', 'videoUrl', 'streamType', 'releaseYear', 'rating', 'genres',
+          'category', 'type', 'duration', 'fileSizeBytes', 'postedDate', 'postedAt',
+          'createdAt', 'updatedAt', 'isDailyAutoMovie', 'published', 'source',
+          'totalSeasons', 'totalEpisodes', 'audioLanguages', 'originalLanguage', 'servers'
+        ]) &&
+        data.id is string &&
+        data.id.size() >= 11 &&
+        data.id.size() <= 190 &&
+        data.id.matches('^daily-ia-[a-zA-Z0-9_.-]{2,180}$') &&
+        data.archiveId is string &&
+        data.archiveId.size() >= 2 &&
+        data.archiveId.size() <= 180 &&
+        data.archiveId.matches('^[a-zA-Z0-9_.-]{2,180}$') &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 200 &&
+        data.description is string &&
+        data.description.size() <= 2000 &&
+        data.posterUrl is string &&
+        data.posterUrl.size() >= 20 &&
+        data.posterUrl.size() <= 1000 &&
+        data.posterUrl.matches('^https://archive\\.org/services/img/.*$') &&
+        data.bannerUrl is string &&
+        data.bannerUrl.size() >= 20 &&
+        data.bannerUrl.size() <= 1000 &&
+        data.bannerUrl.matches('^https://archive\\.org/services/img/.*$') &&
+        data.streamUrl is string &&
+        data.streamUrl.size() >= 25 &&
+        data.streamUrl.size() <= 2000 &&
+        data.streamUrl.matches('^https://archive\\.org/download/.*\\.mp4([?#].*)?$') &&
+        data.videoUrl is string &&
+        data.videoUrl.size() >= 25 &&
+        data.videoUrl.size() <= 2000 &&
+        data.videoUrl.matches('^https://archive\\.org/download/.*\\.mp4([?#].*)?$') &&
+        data.streamType == 'mp4' &&
+        data.fileSizeBytes is number &&
+        data.fileSizeBytes > 50000000 &&
+        data.fileSizeBytes <= 21474836480 &&
+        data.postedDate is string &&
+        data.postedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.postedAt is number &&
+        data.postedAt > 0 &&
+        data.isDailyAutoMovie == true &&
+        data.published == true &&
+        data.source == 'internet-archive-daily' &&
+        (!('releaseYear' in data) || (data.releaseYear is number && data.releaseYear >= 1900 && data.releaseYear <= 2030)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 10)) &&
+        (!('genres' in data) || (data.genres is list && data.genres.size() <= 8)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('type' in data) || data.type == 'Movie') &&
+        (!('duration' in data) || (data.duration is string && data.duration.size() <= 40)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('totalSeasons' in data) || (data.totalSeasons is number && data.totalSeasons == 1)) &&
+        (!('totalEpisodes' in data) || (data.totalEpisodes is number && data.totalEpisodes == 1)) &&
+        (!('audioLanguages' in data) || (data.audioLanguages is list && data.audioLanguages.size() <= 6)) &&
+        (!('originalLanguage' in data) || (data.originalLanguage is string && data.originalLanguage.size() <= 16)) &&
+        (!('servers' in data) || (data.servers is list && data.servers.size() <= 3));
+    }
+
+    function isValidDeadChannels(data) {
+      return data.keys().hasOnly(['channelIds', 'streamUrls', 'updatedAt']) &&
+        (!('channelIds' in data) || (data.channelIds is list && data.channelIds.size() <= 6000)) &&
+        (!('streamUrls' in data) || (data.streamUrls is list && data.streamUrls.size() <= 6000)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    function isValidSponsoredBanner(data) {
+      return data.keys().hasOnly(['enabled', 'label', 'title', 'description', 'imageUrl', 'linkUrl', 'htmlCode', 'updatedAt']) &&
+        data.enabled is bool &&
+        (!('label' in data) || (data.label is string && data.label.size() <= 40)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000)) &&
+        (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 2000)) &&
+        (!('htmlCode' in data) || (data.htmlCode is string && data.htmlCode.size() <= 8000)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    function isValidTelegramBanner(data) {
+      return data.keys().hasOnly(['enabled', 'badgeText', 'message', 'linkUrl', 'ctaLabel', 'updatedAt']) &&
+        data.enabled is bool &&
+        (!('badgeText' in data) || (data.badgeText is string && data.badgeText.size() <= 60)) &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 320)) &&
+        (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 2000)) &&
+        (!('ctaLabel' in data) || (data.ctaLabel is string && data.ctaLabel.size() <= 60)) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    function isValidManagedAd(data) {
+      return data.keys().hasOnly(['id', 'enabled', 'slot', 'label', 'title', 'description', 'imageUrl', 'linkUrl', 'htmlCode', 'order', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.enabled is bool &&
+        data.slot in ['home', 'hub'] &&
+        (!('label' in data) || (data.label is string && data.label.size() <= 40)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000)) &&
+        (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 2000)) &&
+        (!('htmlCode' in data) || (data.htmlCode is string && data.htmlCode.size() <= 8000)) &&
+        (!('order' in data) || data.order is number) &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    function isValidVideoServerLock(data) {
+      return data.keys().hasAll(['locked', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'locked', 'lockReason', 'hideRawStreamUrls', 'lockServerSwitcher',
+          'lockCustomServers', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.locked is bool &&
+        (!('lockReason' in data) || (data.lockReason is string && data.lockReason.size() <= 300)) &&
+        (!('hideRawStreamUrls' in data) || data.hideRawStreamUrls is bool) &&
+        (!('lockServerSwitcher' in data) || data.lockServerSwitcher is bool) &&
+        (!('lockCustomServers' in data) || data.lockCustomServers is bool) &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    // 25. Live Public APK Release Metadata, Real-Time Maintenance Config, Blocked Movies, Dead Channels, Video Server Lock & Home Banners
+    match /app_config/{docId} {
+      allow get: if isValidId(docId) && (
+        docId == 'latest_release' ||
+        docId == 'maintenance' ||
+        docId == 'blocked_movies' ||
+        docId == 'daily_sync' ||
+        docId == 'dead_channels' ||
+        docId == 'sponsored_banner' ||
+        docId == 'telegram_banner' ||
+        docId == 'video_server_lock' ||
+        isMasterAdmin()
+      );
+      allow list: if isMasterAdmin();
+      allow create: if isValidId(docId) &&
+        (
+          (
+            docId == 'latest_release' &&
+            isMasterAdmin() &&
+            (!('email' in request.auth.token) || (request.auth.token.email is string && request.auth.token.email.lower() == 'taniyaop29@gmail.com')) &&
+            isValidLatestRelease(incoming())
+          ) ||
+          (
+            docId == 'maintenance' &&
+            isMasterAdmin() &&
+            isValidMaintenanceConfig(incoming())
+          ) ||
+          (
+            docId == 'sponsored_banner' &&
+            isMasterAdmin() &&
+            isValidSponsoredBanner(incoming())
+          ) ||
+          (
+            docId == 'telegram_banner' &&
+            isMasterAdmin() &&
+            isValidTelegramBanner(incoming())
+          ) ||
+          (
+            docId == 'video_server_lock' &&
+            isStrictOwnerAdmin() &&
+            isValidVideoServerLock(incoming())
+          ) ||
+          (
+            docId == 'dead_channels' &&
+            isValidDeadChannels(incoming()) &&
+            (
+              isMasterAdmin() ||
+              (
+                (!('channelIds' in incoming()) || incoming().channelIds.size() <= 10) &&
+                (!('streamUrls' in incoming()) || incoming().streamUrls.size() <= 10)
+              )
+            )
+          ) ||
+          (
+            docId == 'blocked_movies' &&
+            isValidBlockedMovies(incoming()) &&
+            (
+              isMasterAdmin() ||
+              (
+                (!('tmdbIds' in incoming()) || incoming().tmdbIds.size() <= 5) &&
+                (!('blockedIds' in incoming()) || incoming().blockedIds.size() <= 5)
+              )
+            )
+          ) ||
+          (
+            docId == 'daily_sync' &&
+            isValidDailySyncConfig(incoming())
+          )
+        );
+      allow update: if isValidId(docId) &&
+        (
+          (
+            docId == 'latest_release' &&
+            isMasterAdmin() &&
+            (!('email' in request.auth.token) || (request.auth.token.email is string && request.auth.token.email.lower() == 'taniyaop29@gmail.com')) &&
+            isValidLatestRelease(incoming())
+          ) ||
+          (
+            docId == 'maintenance' &&
+            isMasterAdmin() &&
+            isValidMaintenanceConfig(incoming())
+          ) ||
+          (
+            docId == 'sponsored_banner' &&
+            isMasterAdmin() &&
+            isValidSponsoredBanner(incoming())
+          ) ||
+          (
+            docId == 'telegram_banner' &&
+            isMasterAdmin() &&
+            isValidTelegramBanner(incoming())
+          ) ||
+          (
+            docId == 'video_server_lock' &&
+            isStrictOwnerAdmin() &&
+            isValidVideoServerLock(incoming())
+          ) ||
+          (
+            docId == 'dead_channels' &&
+            isValidDeadChannels(incoming()) &&
+            (
+              isMasterAdmin() ||
+              (
+                (
+                  !('channelIds' in resource.data) ||
+                  (
+                    'channelIds' in incoming() &&
+                    incoming().channelIds.size() >= resource.data.channelIds.size() &&
+                    incoming().channelIds.size() <= resource.data.channelIds.size() + 10 &&
+                    incoming().channelIds.hasAll(resource.data.channelIds)
+                  )
+                ) &&
+                (
+                  !('streamUrls' in resource.data) ||
+                  (
+                    'streamUrls' in incoming() &&
+                    incoming().streamUrls.size() >= resource.data.streamUrls.size() &&
+                    incoming().streamUrls.size() <= resource.data.streamUrls.size() + 10 &&
+                    incoming().streamUrls.hasAll(resource.data.streamUrls)
+                  )
+                )
+              )
+            )
+          ) ||
+          (
+            docId == 'blocked_movies' &&
+            isValidBlockedMovies(incoming()) &&
+            (
+              isMasterAdmin() ||
+              (
+                (
+                  !('tmdbIds' in resource.data) ||
+                  (
+                    'tmdbIds' in incoming() &&
+                    incoming().tmdbIds.size() >= resource.data.tmdbIds.size() &&
+                    incoming().tmdbIds.size() <= resource.data.tmdbIds.size() + 5 &&
+                    incoming().tmdbIds.hasAll(resource.data.tmdbIds)
+                  )
+                ) &&
+                (
+                  !('blockedIds' in resource.data) ||
+                  (
+                    'blockedIds' in incoming() &&
+                    incoming().blockedIds.size() >= resource.data.blockedIds.size() &&
+                    incoming().blockedIds.size() <= resource.data.blockedIds.size() + 5 &&
+                    incoming().blockedIds.hasAll(resource.data.blockedIds)
+                  )
+                )
+              )
+            )
+          ) ||
+          (
+            docId == 'daily_sync' &&
+            isValidDailySyncConfig(incoming())
+          )
+        );
+      allow delete: if isValidId(docId) &&
+        isMasterAdmin() &&
+        (!('email' in request.auth.token) || (request.auth.token.email is string && request.auth.token.email.lower() == 'taniyaop29@gmail.com'));
+    }
+
+    // 26. Automated Daily Full-Length Verified MP4 Movies (Internet Archive)
+    match /auto_daily_movies/{movieId} {
+      allow read: if true;
+      allow create, update: if isValidId(movieId) &&
+        movieId.matches('^daily-ia-[a-zA-Z0-9_.-]{2,180}$') &&
+        isValidDailyAutoMovie(incoming()) &&
+        incoming().id == movieId;
+      allow delete: if isValidId(movieId) &&
+        (isMasterAdmin() || movieId.matches('^daily-ia-[a-zA-Z0-9_.-]{2,180}$'));
+    }
+
+    // 27. Admin-Managed Sponsored Ads Collection
+    match /ads/{adId} {
+      allow read: if true;
+      allow create, update: if isValidId(adId) &&
+        isMasterAdmin() &&
+        isValidManagedAd(incoming()) &&
+        incoming().id == adId;
+      allow delete: if isValidId(adId) && isMasterAdmin();
+    }
+
+    function isValidAppLockConfig(data) {
+      return data.keys().hasAll(['enabled', 'telegramUrl']) &&
+        data.keys().hasOnly([
+          'enabled', 'telegramUrl', 'title', 'message', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.enabled is bool &&
+        data.telegramUrl is string &&
+        data.telegramUrl.size() <= 500 &&
+        (data.telegramUrl.size() == 0 ||
+          data.telegramUrl.matches('^https://.*') ||
+          data.telegramUrl.matches('^tg://.*')) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 120)) &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 600)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    // 28. Real-Time Full App Lock / Force Telegram Update (config/appLock — public read, strictly taniyaop29@gmail.com write)
+    match /config/{docId} {
+      allow get: if isValidId(docId) && (docId == 'appLock' || isStrictOwnerAdmin());
+      allow list: if isStrictOwnerAdmin();
+      allow create, update: if isValidId(docId) &&
+        docId == 'appLock' &&
+        isStrictOwnerAdmin() &&
+        isValidAppLockConfig(incoming());
+      allow delete: if isValidId(docId) && isStrictOwnerAdmin();
+    }
+  }
+}
