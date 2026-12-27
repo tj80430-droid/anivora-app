@@ -934,23 +934,8 @@ function AppContent() {
     cmsConfig.monetization.gateEnabled,
   ]);
 
-  // Listen for hidden admin triggers strictly for active authenticated taniyaop29@gmail.com only
   useEffect(() => {
-    const onHiddenAdminOpen = () => {
-      const activeUser = auth.currentUser;
-      const activeEmail = resolveFirebaseUserEmail(activeUser);
-      if (
-        activeUser &&
-        !activeUser.isAnonymous &&
-        activeEmail === VERIFIED_OWNER_EMAIL &&
-        isCurrentUserVerifiedAdmin(activeUser)
-      ) {
-        setShowAdmin(true);
-      }
-    };
-    window.addEventListener('anivora-open-hidden-admin', onHiddenAdminOpen);
     return () => {
-      window.removeEventListener('anivora-open-hidden-admin', onHiddenAdminOpen);
       if (maintenanceTapTimerRef.current) clearTimeout(maintenanceTapTimerRef.current);
     };
   }, []);
@@ -4596,7 +4581,7 @@ function AppContent() {
       return (
         <ErrorBoundary
           key="admin-owner-setup-eb"
-          fallbackTitle="Admin Panel Recovery"
+          fallbackTitle="AniVora Recovery"
           onBack={handleCloseOwnerSetup}
           onReset={handleCloseOwnerSetup}
         >
@@ -4661,7 +4646,7 @@ function AppContent() {
       return (
         <ErrorBoundary
           key="admin-panel-eb"
-          fallbackTitle="Admin Panel Recovery"
+          fallbackTitle="AniVora Recovery"
           onBack={handleCloseAdmin}
           onReset={handleCloseAdmin}
         >
