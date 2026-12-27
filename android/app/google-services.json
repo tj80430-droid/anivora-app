@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "869240721616",
+    "project_id": "cultivated-rigging-rcb1c",
+    "storage_bucket": "cultivated-rigging-rcb1c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:869240721616:android:1b40b3b31d321121490ed5",
+        "android_client_info": {
+          "package_name": "com.anivora.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "869240721616-3ccsor9jm4ol0q9skn5r0ijfipriuisc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.anivora.app",
+            "certificate_hash": "863c20e846330bcbf0d822684ff7e4669ba41d58"
+          }
+        },
+        {
+          "client_id": "869240721616-6pjkt6ic1b6csjp3q6hkj72rmitjh0i8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVqANxMzxpVnWfMTGhN5XKMWQ6ClBaFNk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "869240721616-6pjkt6ic1b6csjp3q6hkj72rmitjh0i8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
