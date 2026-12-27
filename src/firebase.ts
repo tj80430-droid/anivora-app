@@ -66,7 +66,8 @@ function purgeLegacyFirestoreIndexedDb(): void {
 purgeLegacyFirestoreIndexedDb();
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-const primaryDbId = firebaseConfig.firestoreDatabaseId || 'ai-studio-41d5c416-3e4b-46ea-8a0b-128ccca75847';
+const primaryDbId =
+  firebaseConfig.firestoreDatabaseId || 'ai-studio-41d5c416-3e4b-46ea-8a0b-128ccca75847';
 
 function createResilientFirestore(): Firestore {
   // Auto-detect long-polling with in-memory local cache so iframe/proxy/mobile networks
@@ -394,6 +395,8 @@ export function clearFirestoreUsersQuotaPause(): void {
   }
 }
 
+clearFirestoreUsersQuotaPause();
+
 export interface SafeUserDocReadResult {
   ok: boolean;
   exists: boolean;
@@ -511,4 +514,3 @@ if (typeof window !== 'undefined') {
     }
   });
 }
-
