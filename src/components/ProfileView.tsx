@@ -305,17 +305,15 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
   );
 
   const accountRoleCaption = useMemo(() => {
-    const roleLabel = isMasterAdminAccount
-      ? 'Owner Admin'
-      : isGuestEmail(email)
-        ? 'Guest Viewer'
-        : 'Member Account';
+    const roleLabel = isGuestEmail(email)
+      ? 'Guest Viewer'
+      : 'Member Account';
     const charName =
       activeCharacterOption && activeCharacterOption.id !== 'default'
         ? activeCharacterOption.fullName
         : 'AniVora Profile';
     return { roleLabel, charName };
-  }, [isMasterAdminAccount, email, activeCharacterOption]);
+  }, [email, activeCharacterOption]);
 
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
   const [profileSavedToast, setProfileSavedToast] = useState(false);
