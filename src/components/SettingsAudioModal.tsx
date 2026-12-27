@@ -46,14 +46,6 @@ export const SettingsAudioModal: React.FC<SettingsAudioModalProps> = ({ onClose 
   const handleSecretSettingsIconTap = () => {
     secretTapCountRef.current += 1;
     if (secretTapTimerRef.current) clearTimeout(secretTapTimerRef.current);
-    if (secretTapCountRef.current >= 7) {
-      secretTapCountRef.current = 0;
-      onClose();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('anivora-open-hidden-admin'));
-      }
-      return;
-    }
     secretTapTimerRef.current = setTimeout(() => {
       secretTapCountRef.current = 0;
     }, 3000);

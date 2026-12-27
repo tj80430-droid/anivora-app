@@ -42,7 +42,7 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({
           <h1 className="text-2xl font-black tracking-tight text-white">Access Denied</h1>
           <p className="text-sm text-neutral-300 leading-relaxed">
             {reason ||
-              'This route is protected by Master Admin security. Only the single verified app owner can access the AniVora Admin Panel.'}
+              'This route is protected by Master Admin security. Access is not available.'}
           </p>
         </div>
 

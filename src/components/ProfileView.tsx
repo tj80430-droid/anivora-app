@@ -743,24 +743,6 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
         count: myListAnime.length,
         action: () => setActiveLibrarySheet('mylist'),
       },
-      ...(isMasterAdminAccount
-        ? [
-            {
-              id: 'admin-panel',
-              label: 'Admin Panel',
-              icon: ShieldCheck,
-              iconTone: 'text-emerald-300',
-              desc: 'Control Center • Users, Content & Settings',
-              badge: 'OWNER',
-              isAdminCard: true,
-              action: () => {
-                if (isMasterAdminAccount) {
-                  onOpenAdmin();
-                }
-              },
-            },
-          ]
-        : []),
       ...(accountConfig?.developersEnabled !== false
         ? [
             {
@@ -793,7 +775,6 @@ export const ProfileView: React.FC<ProfileViewProps> = React.memo(({
     continueItems.length,
     myListAnime.length,
     isMasterAdminAccount,
-    onOpenAdmin,
     accountConfig?.developersEnabled,
     accountConfig?.developersTitle,
     accountConfig?.developersSubtitle,

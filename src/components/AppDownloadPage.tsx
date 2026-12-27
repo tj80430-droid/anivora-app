@@ -60,7 +60,6 @@ import {
   subscribeToLatestApkRelease,
   type ApkReleaseData,
 } from '../services/apkReleaseService';
-import { ApkReleaseManagerPanel } from './ApkReleaseAdminModal';
 
 export const DOWNLOAD_PAGE_CONFIG_KEY = 'anivora_download_page_config';
 
@@ -778,7 +777,7 @@ export const AppDownloadPage: React.FC<AppDownloadPageProps> = ({
         type: 'fallback',
         title: 'Choose an Install Option',
         detail:
-          'Direct APK hosting is ready once uploaded in Admin Panel. Right now you can install the full-screen Instant Web App (PWA) or get the build on Official Telegram.',
+          'Direct APK hosting is ready once uploaded. Right now you can install the full-screen Instant Web App (PWA) or get the build on Official Telegram.',
       });
     } finally {
       setIsCheckingDownload(false);
@@ -2097,7 +2096,7 @@ export const DownloadPageControlModal: React.FC<DownloadPageControlModalProps> =
         </div>
 
         {activeTab === 'apk-release' ? (
-          <ApkReleaseManagerPanel onShowToast={onShowToast} />
+          null
         ) : (
           <form onSubmit={handleSave} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
